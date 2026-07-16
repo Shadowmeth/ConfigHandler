@@ -20,6 +20,12 @@ endif()
 add_executable(ConfigHandlerTests
   AllTests.cpp # main() -> CommandLineTestRunner
   ConfigHandlerTests.cpp # TEST_GROUP(ConfigHandlerGroup) ...
+  ${PROJECT_SOURCE_DIR}/mocks/mockFile2.cpp
+)
+
+target_include_directories(ConfigHandlerTests
+  PRIVATE
+  ${PROJECT_SOURCE_DIR}/mocks
 )
 
 target_link_libraries(ConfigHandlerTests

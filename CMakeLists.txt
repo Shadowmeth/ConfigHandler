@@ -34,6 +34,7 @@ add_library(ConfigHandler::ConfigHandler ALIAS ConfigHandler)
 target_include_directories(ConfigHandler
   PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/include
+  ${CMAKE_CURRENT_SOURCE_DIR}/common
 )
 
 # PUBLIC if ConfigHandler.h exposes rapidjson types to callers.
