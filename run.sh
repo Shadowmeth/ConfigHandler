@@ -1,3 +1,3 @@
 #!/bin/sh
 
-cmake -B build && cmake --build build && ./build/tests/ConfigHandlerTests -v
+cmake -B build -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build && ./build/tests/ConfigHandlerTests -v

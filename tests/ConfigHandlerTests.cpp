@@ -16,7 +16,8 @@ TEST_GROUP(ConfigHandlerTestGroup)
     void setup() override
     {
         m_chDependencies.file = &m_MockFile;
-        m_ConfigHandler = std::make_unique<ConfigHandler>(m_chDependencies, m_configPath);
+        m_chDependencies.fileName = m_configPath;
+        m_ConfigHandler = std::make_unique<ConfigHandler>(m_chDependencies);
     }
 
     void teardown() override
@@ -93,7 +94,7 @@ TEST(ConfigHandlerTestGroup, initialize_canBeRetried_afterFailedAttempt)
 TEST(ConfigHandlerTestGroup, initialize_returnsNullPointer_whenFileDependencyIsNull)
 {
     ConfigHandlerDependencies deps{nullptr};
-    ConfigHandler handler(deps, m_configPath);
+    ConfigHandler handler(deps);
 
     CHECK_EPSS_ERROR(EpssError::NULL_POINTER, handler.initialize());
 }
@@ -238,4 +239,179 @@ TEST(ConfigHandlerTestGroup, getValueBool_returnsFail_beforeInitialization)
 {
     bool value{false};
     CHECK_EPSS_ERROR(EpssError::FAIL, m_ConfigHandler->getValue("IsFast", value));
+}
+
+TEST(ConfigHandlerTestGroup, getValueBool_returnsStoredValue)
+{
+    givenValidConfig();
+    m_ConfigHandler->initialize();
+
+    bool value{false};
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->getValue("IsFast", value));
+    CHECK_EQUAL(true, value);
+}
+
+TEST(ConfigHandlerTestGroup, getValueBool_returnsInvalidData_forMissingKey)
+{
+    givenValidConfig();
+    m_ConfigHandler->initialize();
+
+    bool value{false};
+    CHECK_EPSS_ERROR(EpssError::INVALID_DATA, m_ConfigHandler->getValue("missing", value));
+}
+
+TEST(ConfigHandlerTestGroup, getValueBool_returnsInvalidData_forWrongType)
+{
+    givenValidConfig();
+    m_ConfigHandler->initialize();
+
+    bool value{false};
+    CHECK_EPSS_ERROR(EpssError::INVALID_DATA, m_ConfigHandler->getValue("name", value));
+}
+
+TEST(ConfigHandlerTestGroup, reload_returnsFail_beforeInitialization)
+{
+    CHECK_EPSS_ERROR(EpssError::FAIL, m_ConfigHandler->reload());
+}
+
+TEST(ConfigHandlerTestGroup, reload_picksUpChangedFileContent)
+{
+    givenValidConfig();
+    m_ConfigHandler->initialize();
+
+    // File changes on disk after init
+    m_MockFile.addFile(m_configPath, R"({"name": "updated"})");
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->reload());
+
+    std::string value{""};
+    m_ConfigHandler->getValue("name", value);
+    CHECK_EQUAL(std::string{"updated"}, value);
+}
+
+TEST(ConfigHandlerTestGroup, reload_keepsPreviousConfig_whenNewContentIsInvalid)
+{
+    givenValidConfig();
+    m_ConfigHandler->initialize();
+
+    // File becomes corrupt on disk
+    m_MockFile.addFile(m_configPath, "not json anymore {{{");
+    CHECK_EPSS_ERROR(EpssError::PARSE_FAILED, m_ConfigHandler->reload());
+
+    // Old config still readable
+    std::string value{""};
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->getValue("name", value));
+    CHECK_EQUAL(std::string{"epss"}, value);
+}
+
+TEST(ConfigHandlerTestGroup, reload_returnsFail_whenFileDisappeared)
+{
+    givenValidConfig();
+    m_ConfigHandler->initialize();
+
+    m_MockFile.existingPaths[m_configPath] = false;
+    CHECK_EPSS_ERROR(EpssError::FAIL, m_ConfigHandler->reload());
+}
+
+TEST(ConfigHandlerTestGroup, setValue_returnsFail_beforeInitialization)
+{
+    CHECK_EPSS_ERROR(EpssError::FAIL, m_ConfigHandler->setValue("name", std::string{"x"}));
+}
+
+TEST(ConfigHandlerTestGroup, setValue_overwritesExistingKey)
+{
+    givenValidConfig();
+    m_ConfigHandler->initialize();
+
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->setValue("name", std::string{"renamed"}));
+
+    std::string value{""};
+    m_ConfigHandler->getValue("name", value);
+    CHECK_EQUAL(std::string{"renamed"}, value);
+}
+
+TEST(ConfigHandlerTestGroup, setValue_createsMissingKey)
+{
+    givenValidConfig();
+    m_ConfigHandler->initialize();
+
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->setValue("retries", 5));
+
+    int value{0};
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->getValue("retries", value));
+    CHECK_EQUAL(5, value);
+}
+
+TEST(ConfigHandlerTestGroup, setValue_canChangeTheTypeOfKey)
+{
+    givenValidConfig();
+    m_ConfigHandler->initialize();
+
+    // "port" starts as a number, override with a string
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->setValue("port", std::string{"auto"}));
+
+    std::string value{""};
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->getValue("port", value));
+    CHECK_EQUAL(std::string{"auto"}, value);
+}
+
+TEST(ConfigHandlerTestGroup, setValue_supportsAllTypes)
+{
+    givenValidConfig();
+    m_ConfigHandler->initialize();
+
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->setValue("u", static_cast<uint32_t>(42u)));
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->setValue("f", 2.5f));
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->setValue("i", -7));
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->setValue("b", true));
+ 
+    uint32_t u{0U}; float f{0.0f}; int i{0}; bool b{false};
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->getValue("u", u));
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->getValue("f", f));
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->getValue("i", i));
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->getValue("b", b));
+    CHECK_EQUAL(42u, u);
+    DOUBLES_EQUAL(2.5f, f, 0.001);
+    CHECK_EQUAL(-7, i);
+    CHECK_EQUAL(true, b);
+}
+
+TEST(ConfigHandlerTestGroup, save_returnsFail_beforeInitialization)
+{
+    CHECK_EPSS_ERROR(EpssError::FAIL, m_ConfigHandler->save());
+}
+
+TEST(ConfigHandlerTestGroup, save_writesSerializedConfigToTheConfiguredPath)
+{
+    givenValidConfig(R"({"name":"epss"})");
+    m_ConfigHandler->initialize();
+ 
+    m_ConfigHandler->setValue("name", std::string{"saved"});
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->save());
+ 
+    CHECK_EQUAL(1u, m_MockFile.writtenPaths.size());
+    CHECK_EQUAL(m_configPath, m_MockFile.writtenPaths[0]);
+    CHECK_EQUAL(std::string{R"({"name":"saved"})"}, m_MockFile.lastWrittenData);
+}
+
+TEST(ConfigHandlerTestGroup, save_returnsWriteFailed_whenWritingFails)
+{
+    givenValidConfig();
+    m_ConfigHandler->initialize();
+ 
+    m_MockFile.writeShouldFail = true;
+    CHECK_EPSS_ERROR(EpssError::WRITE_FAILED, m_ConfigHandler->save());
+}
+ 
+TEST(ConfigHandlerTestGroup, save_thenReload_roundTrips)
+{
+    givenValidConfig();
+    m_ConfigHandler->initialize();
+ 
+    m_ConfigHandler->setValue("port", static_cast<uint32_t>(9999u));
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->save());
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->reload());
+ 
+    uint32_t value{0U};
+    CHECK_EPSS_ERROR(EpssError::SUCCESS, m_ConfigHandler->getValue("port", value));
+    CHECK_EQUAL(9999u, value);
 }

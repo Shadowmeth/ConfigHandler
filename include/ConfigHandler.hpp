@@ -23,27 +23,39 @@ enum class EpssError : int16_t
 };
 
 struct ConfigHandlerDependencies {
-    IFile *file;
+    IFile *file{nullptr};
+    std::string fileName{""};
 };
 
 class ConfigHandler
 {
 private:
     bool m_initialized{false};
-    std::string m_file;
     ConfigHandlerDependencies m_chDependencies;
     rapidjson::Document m_doc;
 
+    EpssError loadDocument();
+    EpssError setMember(const std::string &key, rapidjson::Value &value);
+
 public:
     ConfigHandler() = delete;
-    ConfigHandler(ConfigHandlerDependencies &m_chDependencies, const std::string &file);
+    explicit ConfigHandler(ConfigHandlerDependencies chDependencies);
     EpssError initialize();
+
+    EpssError reload();
+    EpssError save();
 
     EpssError getValue(const std::string &key, std::string &out);
     EpssError getValue(const std::string &key, uint32_t &out);
     EpssError getValue(const std::string &key, float &out);
     EpssError getValue(const std::string &key, bool &out);
     EpssError getValue(const std::string &key, int &out);
+
+    EpssError setValue(const std::string &key, const std::string &value);
+    EpssError setValue(const std::string &key, uint32_t value);
+    EpssError setValue(const std::string &key, float value);
+    EpssError setValue(const std::string &key, bool value);
+    EpssError setValue(const std::string &key, int value);
 };
 
 #endif

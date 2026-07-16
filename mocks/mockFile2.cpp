@@ -73,3 +73,18 @@ void MockFile2::reset()
     readStringPaths.clear();
     readIntPaths.clear();
 }
+
+bool MockFile2::writeFileData(const std::string &path, const std::string &data)
+{
+    writtenPaths.push_back(path);
+
+    if (writeShouldFail)
+        return false;
+
+    lastWrittenData = data;
+
+    // Behave like a real filesystem: what was written can be read back.
+    existingPaths[path] = true;
+    stringFiles[path] = data;
+    return true;
+}
